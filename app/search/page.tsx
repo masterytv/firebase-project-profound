@@ -1,22 +1,238 @@
 "use client"
 
-import { useState } from "react"
+import { useState, useEffect } from "react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { Search, MessageSquare } from "lucide-react"
+import { Search, MessageSquare, Loader2 } from "lucide-react"
 import Link from "next/link"
+
+interface SearchResult {
+  content: string
+  start_time: number
+  video_id: string
+  url: string
+  title: string
+  thumbnailUrl: string
+  date: string | null
+  viewCount: number
+  channelName: string
+  similarity?: number // Optional, only present for concept match
+}
+
+interface GroupedVideo {
+  video_id: string
+  url: string
+  title: string
+  thumbnailUrl: string
+  date: string | null
+  viewCount: number
+  channelName: string
+  transcripts: Array<{
+    content: string
+    start_time: number
+    similarity?: number
+  }>
+}
 
 export default function SearchPage() {
   const [searchTerm, setSearchTerm] = useState("")
   const [searchType, setSearchType] = useState<"keyword" | "concept">("keyword")
-  const [sortBy, setSortBy] = useState("date")
+  const [sortBy, setSortBy] = useState("viewCount")
   const [direction, setDirection] = useState("descending")
   const [similarity, setSimilarity] = useState(0.5)
   const [hasSearched, setHasSearched] = useState(false)
+  const [results, setResults] = useState<SearchResult[]>([])
+  const [isLoading, setIsLoading] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [offset, setOffset] = useState(0)
+  const [hasMoreResults, setHasMoreResults] = useState(true)
+  const [isLoadingMore, setIsLoadingMore] = useState(false)
 
-  const handleSearch = () => {
+  useEffect(() => {
+    if (searchType === "keyword") {
+      setSortBy("viewCount")
+    } else {
+      setSortBy("similarity")
+    }
+  }, [searchType])
+
+  const handleSearch = async () => {
+    if (!searchTerm.trim()) {
+      setError("Please enter a search term")
+      return
+    }
+
+    setIsLoading(true)
+    setError(null)
     setHasSearched(true)
+    setOffset(0)
+    setHasMoreResults(true)
+
+    try {
+      const webhookUrl = process.env.NEXT_PUBLIC_SEARCH_WEBHOOK_URL
+      if (!webhookUrl) {
+        throw new Error("Search webhook URL is not configured")
+      }
+
+      // Map UI values to webhook parameters
+      const searchTypeValue = searchType === "keyword" ? "exact" : "semantic"
+      const sortDirectionValue = direction === "descending" ? "DESC" : "ASC"
+
+      const response = await fetch(webhookUrl, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          searchTerm: searchTerm.trim(),
+          similarityThreshold: similarity,
+          sortColumn: sortBy,
+          sortDirection: sortDirectionValue,
+          searchType: searchTypeValue,
+          limit: 12,
+          offset: 0,
+        }),
+      })
+
+      if (!response.ok) {
+        throw new Error(`Search failed: ${response.statusText}`)
+      }
+
+      const data = await response.json()
+      setResults(data)
+      if (data.length < 12) {
+        setHasMoreResults(false)
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "An error occurred while searching")
+      setResults([])
+    } finally {
+      setIsLoading(false)
+    }
   }
+
+  const handleLoadMore = async () => {
+    setIsLoadingMore(true)
+    setError(null)
+
+    try {
+      const webhookUrl = process.env.NEXT_PUBLIC_SEARCH_WEBHOOK_URL
+      if (!webhookUrl) {
+        throw new Error("Search webhook URL is not configured")
+      }
+
+      const searchTypeValue = searchType === "keyword" ? "exact" : "semantic"
+      const sortDirectionValue = direction === "descending" ? "DESC" : "ASC"
+      const newOffset = offset + 12
+
+      const response = await fetch(webhookUrl, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          searchTerm: searchTerm.trim(),
+          similarityThreshold: similarity,
+          sortColumn: sortBy,
+          sortDirection: sortDirectionValue,
+          searchType: searchTypeValue,
+          limit: 12,
+          offset: newOffset,
+        }),
+      })
+
+      if (!response.ok) {
+        throw new Error(`Load more failed: ${response.statusText}`)
+      }
+
+      const data = await response.json()
+
+      // Append new results to existing results
+      setResults((prevResults) => [...prevResults, ...data])
+      setOffset(newOffset)
+
+      if (data.length < 12) {
+        setHasMoreResults(false)
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "An error occurred while loading more results")
+    } finally {
+      setIsLoadingMore(false)
+    }
+  }
+
+  const formatTimestamp = (seconds: number) => {
+    const roundedSeconds = Math.round(seconds)
+    const hours = Math.floor(roundedSeconds / 3600)
+    const minutes = Math.floor((roundedSeconds % 3600) / 60)
+    const secs = roundedSeconds % 60
+
+    if (hours > 0) {
+      return `${hours}:${minutes.toString().padStart(2, "0")}:${secs.toString().padStart(2, "0")}`
+    }
+    return `${minutes}:${secs.toString().padStart(2, "0")}`
+  }
+
+  const formatDate = (dateString: string | null) => {
+    if (!dateString) return "Date unavailable"
+    const date = new Date(dateString)
+    return date.toLocaleDateString("en-US", { month: "2-digit", day: "2-digit", year: "numeric" })
+  }
+
+  const formatViewCount = (count: number) => {
+    return count.toLocaleString()
+  }
+
+  const highlightSearchTerm = (text: string, term: string) => {
+    if (!term.trim() || searchType !== "keyword") {
+      return text
+    }
+
+    // Escape special regex characters in the search term
+    const escapedTerm = term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+    const regex = new RegExp(`(${escapedTerm})`, "gi")
+    const parts = text.split(regex)
+
+    return (
+      <>
+        {parts.map((part, index) => {
+          if (regex.test(part)) {
+            return <strong key={index}>{part}</strong>
+          }
+          return <span key={index}>{part}</span>
+        })}
+      </>
+    )
+  }
+
+  const groupResultsByVideo = (results: SearchResult[]): GroupedVideo[] => {
+    const grouped = new Map<string, GroupedVideo>()
+
+    results.forEach((result) => {
+      if (!grouped.has(result.video_id)) {
+        grouped.set(result.video_id, {
+          video_id: result.video_id,
+          url: result.url,
+          title: result.title,
+          thumbnailUrl: result.thumbnailUrl,
+          date: result.date,
+          viewCount: result.viewCount,
+          channelName: result.channelName,
+          transcripts: [],
+        })
+      }
+
+      grouped.get(result.video_id)!.transcripts.push({
+        content: result.content,
+        start_time: result.start_time,
+        similarity: result.similarity,
+      })
+    })
+
+    return Array.from(grouped.values())
+  }
+
+  const groupedResults = groupResultsByVideo(results)
 
   return (
     <div className="max-w-6xl mx-auto px-4 py-12">
@@ -40,6 +256,11 @@ export default function SearchPage() {
             placeholder="e.g., 'life review' (keyword), 'visited dead relatives and loved ones' (concept)'"
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                handleSearch()
+              }
+            }}
             className="w-full"
           />
         </div>
@@ -138,9 +359,11 @@ export default function SearchPage() {
                 onChange={(e) => setSortBy(e.target.value)}
                 className="w-full px-3 py-2 border border-input rounded-md bg-white"
               >
+                {searchType === "concept" && <option value="similarity">Similarity</option>}
+                <option value="viewCount">View Count</option>
                 <option value="date">Date</option>
-                <option value="similarity">Similarity</option>
-                <option value="relevance">Relevance</option>
+                <option value="title">Title</option>
+                <option value="channelName">Channel Name</option>
               </select>
             </div>
 
@@ -161,85 +384,144 @@ export default function SearchPage() {
 
         {/* Search Button */}
         <div className="flex justify-end mt-6">
-          <Button onClick={handleSearch} className="text-white px-8" style={{ backgroundColor: "#2563eb" }}>
-            <Search className="w-4 h-4 mr-2" />
-            Search
+          <Button
+            onClick={handleSearch}
+            disabled={isLoading}
+            className="text-white px-8"
+            style={{ backgroundColor: "#2563eb" }}
+          >
+            {isLoading ? (
+              <>
+                <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                Searching...
+              </>
+            ) : (
+              <>
+                <Search className="w-4 h-4 mr-2" />
+                Search
+              </>
+            )}
           </Button>
         </div>
       </div>
 
-      {/* Search Results */}
-      {hasSearched && (
+      {error && (
+        <div className="bg-red-50 border border-red-200 text-red-800 rounded-lg p-4 mb-8">
+          <p className="font-medium">Error</p>
+          <p className="text-sm">{error}</p>
+        </div>
+      )}
+
+      {hasSearched && !isLoading && results.length === 0 && !error && (
+        <div className="bg-white rounded-lg shadow-md p-8 text-center">
+          <p className="text-muted-foreground">No results found. Try adjusting your search parameters.</p>
+        </div>
+      )}
+
+      {hasSearched && results.length > 0 && (
         <div className="space-y-6">
-          {/* Sample Result */}
-          <div className="bg-white rounded-lg shadow-md overflow-hidden hover:shadow-lg transition-shadow">
-            <div className="flex flex-col md:flex-row">
-              {/* Thumbnail Section */}
-              <div className="md:w-80 flex-shrink-0 bg-gray-200 p-4">
-                <div className="aspect-video bg-gray-300 rounded mb-3 flex items-center justify-center">
-                  <div className="w-16 h-16 bg-gray-400 rounded-full flex items-center justify-center">
-                    <div className="w-0 h-0 border-l-8 border-l-white border-t-6 border-t-transparent border-b-6 border-b-transparent ml-1"></div>
+          {groupedResults.map((video) => (
+            <div
+              key={video.video_id}
+              className="bg-white rounded-lg shadow-md overflow-hidden hover:shadow-lg transition-shadow"
+            >
+              <div className="flex flex-col md:flex-row">
+                {/* Thumbnail Section */}
+                <div className="md:w-80 flex-shrink-0 bg-gray-200 p-4">
+                  <a
+                    href={`${video.url}&t=${Math.round(video.transcripts[0].start_time)}s`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="block"
+                  >
+                    <div className="aspect-video bg-gray-300 rounded mb-3 overflow-hidden relative group">
+                      {video.thumbnailUrl ? (
+                        <img
+                          src={video.thumbnailUrl || "/placeholder.svg"}
+                          alt={video.title}
+                          className="w-full h-full object-cover group-hover:opacity-90 transition-opacity"
+                        />
+                      ) : (
+                        <div className="w-full h-full flex items-center justify-center">
+                          <div className="w-16 h-16 bg-gray-400 rounded-full flex items-center justify-center">
+                            <div className="w-0 h-0 border-l-8 border-l-white border-t-6 border-t-transparent border-b-6 border-b-transparent ml-1"></div>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  </a>
+                  <div className="text-sm">
+                    <div className="font-medium">{video.channelName}</div>
+                    <div className="text-muted-foreground">{formatViewCount(video.viewCount)} views</div>
+                    <div className="text-muted-foreground">{formatDate(video.date)}</div>
                   </div>
                 </div>
-                <div className="text-sm">
-                  <div className="font-medium">Pegi Robinson - NDE TV</div>
-                  <div className="text-muted-foreground">2,370 views</div>
-                  <div className="text-muted-foreground">11/10/2021</div>
-                </div>
-              </div>
 
-              {/* Content Section */}
-              <div className="flex-1 p-6">
-                <h3 className="text-xl font-bold text-foreground mb-2 hover:text-primary cursor-pointer">
-                  NDE TV Presents Peter Anthony, an Agnostic with a successful career in film and TV has a NDE.
-                </h3>
-                <div className="flex items-center gap-2 mb-3">
-                  <span className="inline-block bg-blue-100 text-primary text-xs font-medium px-2 py-1 rounded">
-                    17:21
-                  </span>
-                  <span className="text-sm text-muted-foreground">About the life review? (0.77)</span>
-                </div>
-                <p className="text-foreground leading-relaxed">
-                  Peter Anthony shares his profound near-death experience and how it transformed his perspective on
-                  life, consciousness, and the afterlife. In this segment, he discusses the life review process and the
-                  overwhelming sense of love and understanding he experienced.
-                </p>
-              </div>
-            </div>
-          </div>
-
-          {/* Additional placeholder results */}
-          <div className="bg-white rounded-lg shadow-md overflow-hidden hover:shadow-lg transition-shadow">
-            <div className="flex flex-col md:flex-row">
-              <div className="md:w-80 flex-shrink-0 bg-gray-200 p-4">
-                <div className="aspect-video bg-gray-300 rounded mb-3 flex items-center justify-center">
-                  <div className="w-16 h-16 bg-gray-400 rounded-full flex items-center justify-center">
-                    <div className="w-0 h-0 border-l-8 border-l-white border-t-6 border-t-transparent border-b-6 border-b-transparent ml-1"></div>
+                {/* Content Section */}
+                <div className="flex-1 p-6">
+                  <a
+                    href={`${video.url}&t=${Math.round(video.transcripts[0].start_time)}s`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="block"
+                  >
+                    <h3 className="text-xl font-bold text-foreground mb-4 hover:text-primary cursor-pointer">
+                      {video.title}
+                    </h3>
+                  </a>
+                  <div className="space-y-3">
+                    {video.transcripts.map((transcript, index) => (
+                      <div
+                        key={`${video.video_id}-${transcript.start_time}-${index}`}
+                        className="flex items-start gap-2"
+                      >
+                        <a
+                          href={`${video.url}&t=${Math.round(transcript.start_time)}s`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-sm font-medium text-gray-700 hover:text-blue-600 transition-colors flex-shrink-0"
+                          style={{ color: "#2563eb" }}
+                        >
+                          {formatTimestamp(transcript.start_time)}
+                        </a>
+                        <a
+                          href={`${video.url}&t=${Math.round(transcript.start_time)}s`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-foreground leading-relaxed flex-1 hover:text-blue-600 transition-colors cursor-pointer"
+                        >
+                          {highlightSearchTerm(transcript.content, searchTerm)}
+                          {searchType === "concept" && transcript.similarity !== undefined && (
+                            <span className="text-muted-foreground ml-1">({transcript.similarity.toFixed(2)})</span>
+                          )}
+                        </a>
+                      </div>
+                    ))}
                   </div>
                 </div>
-                <div className="text-sm">
-                  <div className="font-medium">NDE Stories</div>
-                  <div className="text-muted-foreground">5,120 views</div>
-                  <div className="text-muted-foreground">08/15/2021</div>
-                </div>
-              </div>
-              <div className="flex-1 p-6">
-                <h3 className="text-xl font-bold text-foreground mb-2 hover:text-primary cursor-pointer">
-                  Life Review: Understanding the Profound Experience
-                </h3>
-                <div className="flex items-center gap-2 mb-3">
-                  <span className="inline-block bg-blue-100 text-primary text-xs font-medium px-2 py-1 rounded">
-                    12:45
-                  </span>
-                  <span className="text-sm text-muted-foreground">Life review experience (0.82)</span>
-                </div>
-                <p className="text-foreground leading-relaxed">
-                  A detailed exploration of the life review phenomenon commonly reported in near-death experiences,
-                  where individuals relive their entire life from multiple perspectives.
-                </p>
               </div>
             </div>
-          </div>
+          ))}
+
+          {hasMoreResults && (
+            <div className="flex justify-center pt-4">
+              <Button
+                onClick={handleLoadMore}
+                disabled={isLoadingMore}
+                className="text-white px-8"
+                style={{ backgroundColor: "#2563eb" }}
+              >
+                {isLoadingMore ? (
+                  <>
+                    <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                    Loading...
+                  </>
+                ) : (
+                  "Load More"
+                )}
+              </Button>
+            </div>
+          )}
         </div>
       )}
     </div>

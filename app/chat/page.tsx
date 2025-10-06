@@ -1,13 +1,16 @@
 "use client"
 
-import { useState } from "react"
+import { useState, useEffect } from "react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { Send, Bot } from "lucide-react"
+import { Send, Bot, Loader2, AlertCircle } from "lucide-react"
 
 export default function ChatPage() {
   const [messages, setMessages] = useState<Array<{ role: "user" | "assistant"; content: string }>>([])
   const [input, setInput] = useState("")
+  const [sessionId, setSessionId] = useState<string>("")
+  const [isLoading, setIsLoading] = useState(false)
+  const [webhookConfigured, setWebhookConfigured] = useState(true)
 
   const exampleQuestions = [
     "What do people see during a life review?",
@@ -16,22 +19,115 @@ export default function ChatPage() {
     "Do pets appear in NDEs?",
   ]
 
-  const handleSend = () => {
-    if (!input.trim()) return
+  useEffect(() => {
+    setSessionId(crypto.randomUUID())
+    const webhookUrl = process.env.NEXT_PUBLIC_CHAT_WEBHOOK_URL
+    if (!webhookUrl) {
+      console.error("[v0] NEXT_PUBLIC_CHAT_WEBHOOK_URL is not configured")
+      setWebhookConfigured(false)
+    } else {
+      console.log("[v0] Webhook URL configured:", webhookUrl)
+    }
+  }, [])
 
-    setMessages([...messages, { role: "user", content: input }])
+  const handleSend = async () => {
+    if (!input.trim() || isLoading) return
+
+    const userMessage = input.trim()
+    setMessages([...messages, { role: "user", content: userMessage }])
     setInput("")
+    setIsLoading(true)
 
-    // Simulate response
-    setTimeout(() => {
+    try {
+      const webhookUrl = process.env.NEXT_PUBLIC_CHAT_WEBHOOK_URL
+
+      if (!webhookUrl) {
+        console.error("[v0] Webhook URL not configured")
+        throw new Error("WEBHOOK_NOT_CONFIGURED")
+      }
+
+      console.log("[v0] Sending request to webhook:", webhookUrl)
+      console.log("[v0] Request body:", {
+        sessionId,
+        chatInput: userMessage,
+      })
+
+      const response = await fetch(webhookUrl, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          sessionId: sessionId,
+          chatInput: userMessage,
+        }),
+      })
+
+      console.log("[v0] Response status:", response.status)
+      console.log("[v0] Response ok:", response.ok)
+
+      if (!response.ok) {
+        const errorText = await response.text()
+        console.error("[v0] Error response:", errorText)
+        throw new Error(`HTTP ${response.status}: ${errorText}`)
+      }
+
+      const data = await response.json()
+
+      console.log("[v0] Full response data:", data)
+      console.log("[v0] Response type:", typeof data)
+      console.log("[v0] Response keys:", Object.keys(data))
+
+      let formattedContent = "I apologize, but I couldn't generate a response."
+
+      if (data.output) {
+        formattedContent = data.output
+      } else if (Array.isArray(data) && data.length > 0 && data[0].output) {
+        formattedContent = data[0].output
+      } else if (data.response) {
+        formattedContent = data.response
+      } else if (data.message) {
+        formattedContent = data.message
+      } else if (typeof data === "string") {
+        formattedContent = data
+      }
+
+      console.log("[v0] Formatted content:", formattedContent)
+
       setMessages((prev) => [
         ...prev,
         {
           role: "assistant",
-          content: "Based on the accounts in our database of over 5000 near-death experiences, many people report...",
+          content: formattedContent,
         },
       ])
-    }, 1000)
+    } catch (error) {
+      console.error("[v0] Chat error:", error)
+
+      let errorMessage = "I apologize, but I encountered an error. Please try again."
+
+      if (error instanceof Error) {
+        if (error.message === "WEBHOOK_NOT_CONFIGURED") {
+          errorMessage =
+            "The chatbot webhook is not configured. Please add the NEXT_PUBLIC_CHAT_WEBHOOK_URL environment variable."
+        } else if (error.message.includes("Failed to fetch")) {
+          errorMessage =
+            "Unable to connect to the chatbot service. Please check that the webhook URL is correct and accessible."
+        } else if (error.message.includes("NetworkError")) {
+          errorMessage = "Network error. Please check your internet connection and the webhook URL."
+        }
+      }
+
+      setMessages((prev) => [
+        ...prev,
+        {
+          role: "assistant",
+          content: errorMessage,
+        },
+      ])
+    } finally {
+      setIsLoading(false)
+    }
   }
 
   const handleExampleClick = (question: string) => {
@@ -51,6 +147,13 @@ export default function ChatPage() {
           <span className="inline-block mt-2 text-xs bg-blue-100 text-primary px-3 py-1 rounded-full">
             experimental
           </span>
+
+          {!webhookConfigured && (
+            <div className="mt-4 p-3 bg-yellow-50 border border-yellow-200 rounded-lg flex items-center gap-2 text-sm text-yellow-800">
+              <AlertCircle className="w-4 h-4 flex-shrink-0" />
+              <span>Webhook not configured. Please add NEXT_PUBLIC_CHAT_WEBHOOK_URL environment variable.</span>
+            </div>
+          )}
         </div>
 
         {/* Welcome Message or Chat */}
@@ -84,10 +187,17 @@ export default function ChatPage() {
                   }`}
                   style={message.role === "user" ? { backgroundColor: "#2563eb" } : {}}
                 >
-                  {message.content}
+                  <div className="whitespace-pre-wrap">{message.content}</div>
                 </div>
               </div>
             ))}
+            {isLoading && (
+              <div className="flex justify-start">
+                <div className="bg-gray-100 text-foreground rounded-lg px-4 py-3">
+                  <Loader2 className="w-5 h-5 animate-spin" />
+                </div>
+              </div>
+            )}
           </div>
         )}
 
@@ -100,9 +210,15 @@ export default function ChatPage() {
             onChange={(e) => setInput(e.target.value)}
             onKeyPress={(e) => e.key === "Enter" && handleSend()}
             className="flex-1"
+            disabled={isLoading}
           />
-          <Button onClick={handleSend} className="text-white" style={{ backgroundColor: "#2563eb" }}>
-            <Send className="w-4 h-4" />
+          <Button
+            onClick={handleSend}
+            className="text-white"
+            style={{ backgroundColor: "#2563eb" }}
+            disabled={isLoading}
+          >
+            {isLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
           </Button>
         </div>
       </div>
