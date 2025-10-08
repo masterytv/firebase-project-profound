@@ -1,5 +1,4 @@
 import Link from "next/link"
-import { Button } from "@/components/ui/button"
 
 export function Footer() {
   return (
@@ -16,9 +15,6 @@ export function Footer() {
             <Link href="/terms" className="hover:text-gray-300 transition-colors">
               Terms of Service
             </Link>
-            <Button style={{ backgroundColor: "#2563eb" }} className="hover:opacity-90 text-white">
-              Feedback
-            </Button>
           </div>
         </div>
       </div>

@@ -2,7 +2,7 @@
 
 import Link from "next/link"
 import { Sun, Brain, Heart, Lightbulb, ChevronDown, Menu, X, Mail } from "lucide-react"
-import { useState } from "react"
+import { useState, useEffect, useRef } from "react"
 import { Button } from "@/components/ui/button"
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet"
 
@@ -12,6 +12,29 @@ export function Navigation() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const [mobileAiToolsOpen, setMobileAiToolsOpen] = useState(false)
   const [mobileAboutOpen, setMobileAboutOpen] = useState(false)
+
+  const aiToolsRef = useRef<HTMLDivElement>(null)
+  const aboutRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    function handleClickOutside(event: MouseEvent) {
+      if (aiToolsRef.current && !aiToolsRef.current.contains(event.target as Node)) {
+        setAiToolsOpen(false)
+      }
+      if (aboutRef.current && !aboutRef.current.contains(event.target as Node)) {
+        setAboutOpen(false)
+      }
+    }
+
+    if (aiToolsOpen || aboutOpen) {
+      document.addEventListener("mousedown", handleClickOutside)
+    }
+
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside)
+    }
+  }, [aiToolsOpen, aboutOpen])
+
 
   return (
     <nav className="bg-white/70 backdrop-blur-md text-foreground sticky top-0 z-50 border-b border-gray-200/50">
@@ -32,7 +55,7 @@ export function Navigation() {
 
           <div className="hidden md:flex items-center gap-6">
             {/* AI Tools Dropdown */}
-            <div className="relative">
+            <div className="relative" ref={aiToolsRef}>
               <button
                 onClick={() => {
                   setAiToolsOpen(!aiToolsOpen)
@@ -41,7 +64,7 @@ export function Navigation() {
                 className="flex items-center gap-1 hover:text-gray-600 transition-colors"
               >
                 AI Tools
-                <ChevronDown className="w-4 h-4" />
+                <ChevronDown className={`w-4 h-4 transition-transform ${aiToolsOpen ? 'rotate-180' : ''}`} />
               </button>
               {aiToolsOpen && (
                 <div className="absolute top-full left-0 mt-2 w-56 bg-white text-foreground rounded-lg shadow-lg py-2 z-50">
@@ -71,21 +94,19 @@ export function Navigation() {
             </div>
 
             {/* About Dropdown */}
-            <div className="relative">
-              <div className="flex items-center gap-1">
-                <Link href="/about" className="hover:text-gray-600 transition-colors">
-                  About
-                </Link>
-                <button
-                  onClick={() => {
-                    setAboutOpen(!aboutOpen)
-                    setAiToolsOpen(false)
-                  }}
-                  className="hover:text-gray-600 transition-colors"
-                >
-                  <ChevronDown className="w-4 h-4" />
-                </button>
-              </div>
+            <div className="relative flex items-center" ref={aboutRef}>
+              <Link href="/about" className="hover:text-gray-600 transition-colors">
+                About
+              </Link>
+              <button
+                 onClick={() => {
+                  setAboutOpen(!aboutOpen)
+                  setAiToolsOpen(false)
+                }}
+                className="flex items-center gap-1 hover:text-gray-600 transition-colors"
+              >
+                <ChevronDown className={`w-4 h-4 transition-transform ${aboutOpen ? 'rotate-180' : ''}`} />
+              </button>
               {aboutOpen && (
                 <div className="absolute top-full left-0 mt-2 w-48 bg-white text-foreground rounded-lg shadow-lg py-2 z-50">
                   <Link
@@ -111,6 +132,8 @@ export function Navigation() {
                   </Link>
                   <a
                     href="https://blog.projectprofound.org"
+                    target="_blank"
+                    rel="noopener noreferrer"
                     className="block px-4 py-2 hover:bg-gray-100 transition-colors"
                     onClick={() => setAboutOpen(false)}
                   >

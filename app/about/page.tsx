@@ -3,7 +3,7 @@
 import { Sun, Brain, Heart, Lightbulb } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import Link from "next/link"
-import { useState, type FormEvent } from "react"
+import { useState, useEffect, type FormEvent } from "react"
 
 export default function AboutPage() {
   const [formData, setFormData] = useState({
@@ -13,6 +13,11 @@ export default function AboutPage() {
   })
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [submitStatus, setSubmitStatus] = useState<"idle" | "success" | "error">("idle")
+  const [isClient, setIsClient] = useState(false)
+
+  useEffect(() => {
+    setIsClient(true)
+  }, [])
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault()
@@ -275,78 +280,98 @@ export default function AboutPage() {
 
           <div className="max-w-4xl mx-auto">
             <div className="bg-white rounded-lg shadow-md p-8">
-              <form onSubmit={handleSubmit} className="space-y-6">
-                {/* Full Name Field */}
-                <div>
-                  <label htmlFor="fullName" className="block text-lg font-medium text-foreground mb-2">
-                    Full Name
-                  </label>
-                  <input
-                    type="text"
-                    id="fullName"
-                    required
-                    value={formData.fullName}
-                    onChange={(e) => setFormData({ ...formData, fullName: e.target.value })}
-                    placeholder="John Doe"
-                    className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-lg text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                  />
-                </div>
+              {isClient && (
+                <form onSubmit={handleSubmit} className="space-y-6">
+                  {/* Full Name Field */}
+                  <div>
+                    <label htmlFor="fullName" className="block text-lg font-medium text-foreground mb-2">
+                      Full Name
+                    </label>
+                    <input
+                      type="text"
+                      id="fullName"
+                      required
+                      value={formData.fullName}
+                      onChange={(e) => setFormData({ ...formData, fullName: e.target.value })}
+                      placeholder="John Doe"
+                      className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-lg text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                    />
+                  </div>
 
-                {/* Email Address Field */}
-                <div>
-                  <label htmlFor="email" className="block text-lg font-medium text-foreground mb-2">
-                    Email Address
-                  </label>
-                  <input
-                    type="email"
-                    id="email"
-                    required
-                    value={formData.email}
-                    onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                    placeholder="john.doe@example.com"
-                    className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-lg text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                  />
-                </div>
+                  {/* Email Address Field */}
+                  <div>
+                    <label htmlFor="email" className="block text-lg font-medium text-foreground mb-2">
+                      Email Address
+                    </label>
+                    <input
+                      type="email"
+                      id="email"
+                      required
+                      value={formData.email}
+                      onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+                      placeholder="john.doe@example.com"
+                      className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-lg text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                    />
+                  </div>
 
-                {/* Message Field */}
-                <div>
-                  <label htmlFor="message" className="block text-lg font-medium text-foreground mb-2">
-                    Your Message
-                  </label>
-                  <textarea
-                    id="message"
-                    required
-                    value={formData.message}
-                    onChange={(e) => setFormData({ ...formData, message: e.target.value })}
-                    placeholder="Type your message..."
-                    rows={6}
-                    className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-lg text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent resize-none"
-                  />
-                </div>
+                  {/* Message Field */}
+                  <div>
+                    <label htmlFor="message" className="block text-lg font-medium text-foreground mb-2">
+                      Your Message
+                    </label>
+                    <textarea
+                      id="message"
+                      required
+                      value={formData.message}
+                      onChange={(e) => setFormData({ ...formData, message: e.target.value })}
+                      placeholder="Type your message..."
+                      rows={6}
+                      className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-lg text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent resize-none"
+                    />
+                  </div>
 
-                {/* Submit Button */}
-                <button
-                  type="submit"
-                  disabled={isSubmitting}
-                  style={{ backgroundColor: "#2563eb" }}
-                  className="w-full py-4 text-white font-medium rounded-lg hover:opacity-90 transition-opacity disabled:opacity-50 disabled:cursor-not-allowed"
-                >
-                  {isSubmitting ? "Sending..." : "Send Message"}
-                </button>
+                  {/* Submit Button */}
+                  <button
+                    type="submit"
+                    disabled={isSubmitting}
+                    style={{ backgroundColor: "#2563eb" }}
+                    className="w-full py-4 text-white font-medium rounded-lg hover:opacity-90 transition-opacity disabled:opacity-50 disabled:cursor-not-allowed"
+                  >
+                    {isSubmitting ? "Sending..." : "Send Message"}
+                  </button>
 
-                {/* Status Messages */}
-                {submitStatus === "success" && (
-                  <p className="text-green-600 text-center font-medium">
-                    Thank you! Your message has been sent successfully.
-                  </p>
-                )}
-                {submitStatus === "error" && (
-                  <p className="text-red-600 text-center font-medium">
-                    Sorry, there was an error sending your message. Please try again.
-                  </p>
-                )}
-              </form>
+                  {/* Status Messages */}
+                  {submitStatus === "success" && (
+                    <p className="text-green-600 text-center font-medium">
+                      Thank you! Your message has been sent successfully.
+                    </p>
+                  )}
+                  {submitStatus === "error" && (
+                    <p className="text-red-600 text-center font-medium">
+                      Sorry, there was an error sending your message. Please try again.
+                    </p>
+                  )}
+                </form>
+              )}
             </div>
+          </div>
+        </section>
+
+        {/* Blog Section */}
+        <section id="blog" className="mt-20 scroll-mt-20">
+          <div className="mb-12 text-center">
+            <h1 className="text-4xl font-extrabold text-foreground mb-4">Our Blog</h1>
+            <p className="text-xl text-muted-foreground max-w-3xl mx-auto">
+              Explore our latest articles, insights, and stories.
+            </p>
+          </div>
+
+          <div className="text-center">
+            <a href="https://blog.projectprofound.org/" target="_blank" rel="noopener noreferrer">
+              <Button style={{ backgroundColor: "#2563eb" }} className="hover:opacity-90 text-white text-lg px-8 py-6">
+                Visit the Blog
+              </Button>
+            </a>
           </div>
         </section>
       </div>
