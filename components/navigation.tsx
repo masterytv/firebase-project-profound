@@ -120,13 +120,15 @@ export function Navigation() {
               )}
             </div>
 
-            <Link
-              href="/newsletter"
+            <a
+              data-formkit-toggle="893453eeff"
+              href="https://project-profound.kit.com/893453eeff"
+              onClick={(e) => e.preventDefault()}
               className="flex items-center gap-2 text-blue-600 hover:text-blue-700 transition-colors"
             >
               <Mail className="w-4 h-4" />
               Newsletter
-            </Link>
+            </a>
             <a
               href="https://www.gofundme.com/f/project-profound"
               target="_blank"
@@ -242,14 +244,18 @@ export function Navigation() {
                   </div>
 
                   {/* Newsletter Link */}
-                  <Link
-                    href="/newsletter"
+                  <a
+                    data-formkit-toggle="893453eeff"
+                    href="https://project-profound.kit.com/893453eeff"
+                    onClick={(e) => {
+                      e.preventDefault()
+                      setMobileMenuOpen(false)
+                    }}
                     className="flex items-center gap-2 text-blue-600 hover:text-blue-700"
-                    onClick={() => setMobileMenuOpen(false)}
                   >
                     <Mail className="w-5 h-5" />
                     Newsletter
-                  </Link>
+                  </a>
 
                   {/* Contribute Link */}
                   <a

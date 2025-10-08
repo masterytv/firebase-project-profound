@@ -3,6 +3,7 @@ import type { Metadata } from "next"
 import { GeistSans } from "geist/font/sans"
 import { GeistMono } from "geist/font/mono"
 import { Analytics } from "@vercel/analytics/next"
+import Script from "next/script"
 import "./globals.css"
 import { Navigation } from "@/components/navigation"
 import { Footer } from "@/components/footer"
@@ -28,6 +29,11 @@ export default function RootLayout({
           <Footer />
         </Suspense>
         <Analytics />
+        <Script
+          async
+          data-uid="893453eeff"
+          src="https://project-profound.kit.com/893453eeff/index.js"
+        />
       </body>
     </html>
   )

@@ -30,12 +30,11 @@ export default function ChatPage() {
     }
   }, [])
 
-  const handleSend = async () => {
-    if (!input.trim() || isLoading) return
+  const sendMessage = async (messageText: string) => {
+    if (!messageText.trim() || isLoading) return
 
-    const userMessage = input.trim()
-    setMessages([...messages, { role: "user", content: userMessage }])
-    setInput("")
+    const userMessage = { role: "user" as const, content: messageText.trim() }
+    setMessages(prevMessages => [...prevMessages, userMessage])
     setIsLoading(true)
 
     try {
@@ -46,12 +45,6 @@ export default function ChatPage() {
         throw new Error("WEBHOOK_NOT_CONFIGURED")
       }
 
-      console.log("[v0] Sending request to webhook:", webhookUrl)
-      console.log("[v0] Request body:", {
-        sessionId,
-        chatInput: userMessage,
-      })
-
       const response = await fetch(webhookUrl, {
         method: "POST",
         headers: {
@@ -59,27 +52,18 @@ export default function ChatPage() {
         },
         body: JSON.stringify({
           sessionId: sessionId,
-          chatInput: userMessage,
+          chatInput: messageText.trim(),
         }),
       })
 
-      console.log("[v0] Response status:", response.status)
-      console.log("[v0] Response ok:", response.ok)
-
       if (!response.ok) {
         const errorText = await response.text()
-        console.error("[v0] Error response:", errorText)
         throw new Error(`HTTP ${response.status}: ${errorText}`)
       }
 
       const data = await response.json()
 
-      console.log("[v0] Full response data:", data)
-      console.log("[v0] Response type:", typeof data)
-      console.log("[v0] Response keys:", Object.keys(data))
-
       let formattedContent = "I apologize, but I couldn't generate a response."
-
       if (data.output) {
         formattedContent = data.output
       } else if (Array.isArray(data) && data.length > 0 && data[0].output) {
@@ -92,8 +76,6 @@ export default function ChatPage() {
         formattedContent = data
       }
 
-      console.log("[v0] Formatted content:", formattedContent)
-
       setMessages((prev) => [
         ...prev,
         {
@@ -103,9 +85,7 @@ export default function ChatPage() {
       ])
     } catch (error) {
       console.error("[v0] Chat error:", error)
-
       let errorMessage = "I apologize, but I encountered an error. Please try again."
-
       if (error instanceof Error) {
         if (error.message === "WEBHOOK_NOT_CONFIGURED") {
           errorMessage =
@@ -117,7 +97,6 @@ export default function ChatPage() {
           errorMessage = "Network error. Please check your internet connection and the webhook URL."
         }
       }
-
       setMessages((prev) => [
         ...prev,
         {
@@ -130,8 +109,13 @@ export default function ChatPage() {
     }
   }
 
+  const handleSend = () => {
+    sendMessage(input)
+    setInput("")
+  }
+
   const handleExampleClick = (question: string) => {
-    setInput(question)
+    sendMessage(question)
   }
 
   return (
